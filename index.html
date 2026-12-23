@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動態駕駛艙</title>
+<style>
+  :root{
+    --bg:#070b14; --panel:#0d1526; --panel2:#111c33; --line:#22345c;
+    --text:#eaf1ff; --muted:#93a7c9; --accent:#38bdf8; --accent2:#a78bfa;
+    --up:#fb7185; --down:#34d399; --warn:#fbbf24; --gold:#f59e0b;
+    /* 台股慣例：紅漲綠跌 */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(56,189,248,.16), transparent 60%),
+    radial-gradient(900px 480px at -10% 0%, rgba(167,139,250,.14), transparent 55%),
+    var(--bg);
+    color:var(--text);
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,"Segoe UI",sans-serif;}
+  .wrap{max-width:1440px;margin:0 auto;padding:18px 18px 28px}
+  header{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+  h1{font-size:clamp(22px,3.4vw,34px);margin:0 0 6px;letter-spacing:.02em}
+  h1 .ticker{color:var(--accent)}
+  .subtitle{color:var(--muted);font-size:14px;line-height:1.55;max-width:760px}
+  .subtitle b{color:var(--text)}
+  .crypto{display:flex;gap:10px;flex-wrap:wrap}
+  .coin{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);
+    border-radius:14px;padding:10px 14px;min-width:168px}
+  .coin .name{font-size:12px;color:var(--muted);letter-spacing:.12em}
+  .coin .price{font-size:21px;font-weight:700;margin:2px 0;font-variant-numeric:tabular-nums}
+  .coin .chg{font-size:13px;font-variant-numeric:tabular-nums}
+  .coin .src{font-size:11px;color:var(--muted);margin-top:3px}
+  .pos{color:var(--up)} .neg{color:var(--down)} .flat{color:var(--muted)}
+  .controls{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+    background:rgba(10,16,30,.92);backdrop-filter:blur(8px);
+    border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+  button,select{background:#16233f;color:var(--text);border:1px solid var(--line);border-radius:10px;
+    padding:8px 13px;font-size:14px;cursor:pointer;font-family:inherit}
+  button:hover,select:hover{border-color:var(--accent)}
+  button.primary{background:linear-gradient(135deg,#0284c7,#2563eb);border-color:#38bdf8;font-weight:700;min-width:104px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .ctl-label{font-size:12px;color:var(--muted)}
+  .slider-box{flex:1 1 260px;display:flex;align-items:center;gap:10px;min-width:220px}
+  input[type=range]{flex:1;accent-color:var(--accent);height:6px;cursor:pointer}
+  .progress{font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .progress b{color:var(--text)}
+  label.chk{display:inline-flex;gap:5px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+  label.chk input{accent-color:var(--accent)}
+  .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:14px}
+  .kpi{background:linear-gradient(165deg,var(--panel2),var(--panel));border:1px solid var(--line);
+    border-radius:14px;padding:11px 13px;min-height:82px}
+  .kpi .lab{font-size:12px;color:var(--muted);margin-bottom:5px}
+  .kpi .val{font-size:clamp(17px,1.9vw,23px);font-weight:750;font-variant-numeric:tabular-nums;line-height:1.15}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{background:linear-gradient(170deg,var(--panel2),var(--panel));border:1px solid var(--line);
+    border-radius:16px;padding:14px 16px 10px;margin-bottom:14px}
+  .grid .card{margin-bottom:0}
+  .card h2{font-size:16px;margin:0 0 2px}
+  .card .hint{font-size:12.5px;color:var(--muted);margin:0 0 8px;line-height:1.5}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin:2px 0 6px}
+  .sw{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  canvas{display:block;width:100%}
+  #mainChart{height:520px;cursor:crosshair}
+  .small-chart{height:250px}
+  .tooltip{position:fixed;z-index:50;pointer-events:none;background:rgba(8,13,25,.96);border:1px solid var(--line);
+    border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.65;display:none;
+    font-variant-numeric:tabular-nums;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .readout{font-size:14.5px;line-height:1.85}
+  .readout li{margin-bottom:4px}
+  .stats-table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+  .stats-table td{padding:6px 4px;border-bottom:1px dashed rgba(147,167,201,.22)}
+  .stats-table td:last-child{text-align:right;font-weight:650}
+  .footer{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:13px 16px;
+    background:rgba(13,21,38,.85);font-size:13px;line-height:1.75;color:var(--muted)}
+  .footer .source-line{color:var(--text);font-weight:650;word-break:break-word}
+  .error{display:none;border:1px solid #e11d48;background:rgba(225,29,72,.12);border-radius:14px;
+    padding:16px 18px;line-height:1.8;margin-bottom:14px}
+  code{background:#16233f;border-radius:6px;padding:1px 6px}
+  @media (max-width:1100px){.kpis{grid-template-columns:repeat(4,1fr)}}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}#mainChart{height:420px}}
+  @media (max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.wrap{padding:12px 10px 22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="ticker" id="titleTicker">—</span> 動態駕駛艙</h1>
+      <div class="subtitle">
+        K 線一根一根回放：價格、報酬、累積報酬、RSI、波動與回撤<b>全部讀自範本輸出的
+        <code>dashboard_data.js</code></b>（<code>window.DASH</code>），本頁沒有另外寫死任何股價或報酬數字。
+        右上角即時幣價為外部即時資料，只作對照，不參與歷史報酬計算。
+      </div>
+    </div>
+    <div class="crypto" aria-label="即時幣價">
+      <div class="coin">
+        <div class="name">BTC / USD · 即時</div>
+        <div class="price" id="btcPrice">連線中…</div>
+        <div class="chg flat" id="btcChg">24h —</div>
+        <div class="src" id="btcSrc">外部即時資料</div>
+      </div>
+      <div class="coin">
+        <div class="name">ETH / USD · 即時</div>
+        <div class="price" id="ethPrice">連線中…</div>
+        <div class="chg flat" id="ethChg">24h —</div>
+        <div class="src" id="ethSrc">外部即時資料</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="error" id="loadError">
+    <b>讀不到 <code>dashboard_data.js</code>。</b><br>
+    請確認 <code>cockpit.html</code> 和 <code>dashboard_data.js</code> 放在同一個資料夾，再重新整理。
+    本頁的價格與報酬只從該檔案讀取，檔案不在旁邊就無法顯示（這是刻意的，避免數字被寫死或造假）。
+  </div>
+
+  <div class="controls" id="controls">
+    <button class="primary" id="playBtn" type="button">▶ 播放回放</button>
+    <button id="restartBtn" type="button" title="回到第一根並開始播放">↺ 從頭回放</button>
+    <button id="stepBackBtn" type="button" title="上一根（←）">◀ 上一根</button>
+    <button id="stepFwdBtn" type="button" title="下一根（→）">下一根 ▶</button>
+    <button id="endBtn" type="button" title="跳到最後一根">跳到最後 ⏭</button>
+    <div class="slider-box">
+      <span class="ctl-label">回放進度</span>
+      <input type="range" id="scrub" min="0" max="0" step="1" value="0" aria-label="回放進度">
+      <span class="progress" id="progressText">—</span>
+    </div>
+    <label class="ctl-label">速度
+      <select id="speedSel" aria-label="回放速度">
+        <option value="1">1 根/秒</option>
+        <option value="2">2 根/秒</option>
+        <option value="5" selected>5 根/秒</option>
+        <option value="10">10 根/秒</option>
+        <option value="20">20 根/秒</option>
+        <option value="40">40 根/秒</option>
+      </select>
+    </label>
+    <label class="ctl-label">K 線視窗
+      <select id="windowSel" aria-label="K 線視窗">
+        <option value="60">近 60 根</option>
+        <option value="120" selected>近 120 根</option>
+        <option value="250">近 250 根</option>
+        <option value="0">全部</option>
+      </select>
+    </label>
+    <label class="chk"><input type="checkbox" id="showMA" checked> MA20/MA60</label>
+    <label class="chk"><input type="checkbox" id="showVol" checked> 成交量</label>
+  </div>
+
+  <section class="kpis" aria-label="目前回放位置的關鍵數字">
+    <div class="kpi"><div class="lab">回放日期</div><div class="val" id="kDate">—</div><div class="sub" id="kBarNo">—</div></div>
+    <div class="kpi"><div class="lab">收盤價（元）</div><div class="val" id="kClose">—</div><div class="sub" id="kOHL">—</div></div>
+    <div class="kpi"><div class="lab">當日報酬</div><div class="val" id="kRet">—</div><div class="sub">bars[].ret</div></div>
+    <div class="kpi"><div class="lab">累積報酬（至今）</div><div class="val" id="kCum">—</div><div class="sub" id="kCumSub">bars[].cum</div></div>
+    <div class="kpi"><div class="lab" id="kBmLab">基準累積報酬</div><div class="val" id="kBm">—</div><div class="sub" id="kExcess">超額 —</div></div>
+    <div class="kpi"><div class="lab">RSI(14)</div><div class="val" id="kRsi">—</div><div class="sub" id="kRsiSub">bars[].rsi</div></div>
+    <div class="kpi"><div class="lab">目前回撤</div><div class="val" id="kDd">—</div><div class="sub" id="kMaxDd">期間最大回撤 —</div></div>
+    <div class="kpi"><div class="lab">成交量</div><div class="val" id="kVol">—</div><div class="sub" id="kVolSub">bars[].v</div></div>
+  </section>
+
+  <section class="card">
+    <h2 id="mainTitle">K 線回放</h2>
+    <p class="hint">紅漲綠跌（台股慣例）。滑鼠移到 K 線上可看該日 OHLC；點一下可把回放位置跳到那一天。空白鍵播放/暫停，← → 逐根移動。</p>
+    <div class="legend">
+      <span><span class="sw" style="background:#fb7185"></span>上漲 K</span>
+      <span><span class="sw" style="background:#34d399"></span>下跌 K</span>
+      <span><span class="sw" style="background:#38bdf8"></span>MA20（ma_s）</span>
+      <span><span class="sw" style="background:#f59e0b"></span>MA60（ma_l）</span>
+      <span><span class="sw" style="background:#a78bfa"></span>目前回放位置</span>
+    </div>
+    <canvas id="mainChart"></canvas>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>累積報酬：個股 vs 基準</h2>
+      <p class="hint">從第一根累積到目前回放位置，兩條線都直接讀 <code>cum</code> 與 <code>bm_cum</code>。</p>
+      <div class="legend">
+        <span><span class="sw" style="background:#38bdf8"></span><span id="legTicker">個股</span></span>
+        <span><span class="sw" style="background:#f59e0b"></span><span id="legBm">基準</span></span>
+      </div>
+      <canvas id="cumChart" class="small-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>RSI(14) 動能</h2>
+      <p class="hint">讀 <code>rsi</code>；70 以上偏熱、30 以下偏冷，虛線只是判讀門檻、不是資料。</p>
+      <div class="legend">
+        <span><span class="sw" style="background:#a78bfa"></span>RSI(14)</span>
+        <span><span class="sw" style="background:#fb7185"></span>70 門檻</span>
+        <span><span class="sw" style="background:#34d399"></span>30 門檻</span>
+      </div>
+      <canvas id="rsiChart" class="small-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>風險：回撤與 20 日年化波動</h2>
+      <p class="hint">面積為 <code>drawdown</code>（距歷史高點的跌幅），黃線為 <code>vol20</code>。</p>
+      <div class="legend">
+        <span><span class="sw" style="background:#fb7185"></span>回撤</span>
+        <span><span class="sw" style="background:#fbbf24"></span>20 日年化波動</span>
+      </div>
+      <canvas id="riskChart" class="small-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>目前位置判讀（自動產生）</h2>
+      <p class="hint">依目前回放到的那一根即時判讀；數字全部來自 <code>dashboard_data.js</code>。</p>
+      <ul class="readout" id="readout"></ul>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>全期間統計（範本輸出 <code>DASH.stats</code>）</h2>
+    <p class="hint">這是整個樣本期間的最終統計，和上方「回放到目前位置」的數字分開標示，避免混淆。</p>
+    <table class="stats-table"><tbody id="statsBody"></tbody></table>
+  </section>
+
+  <footer class="footer">
+    <div class="source-line" id="sourceLine">—</div>
+    <div>
+      資料真實性標示：K 線、成交量、日報酬、累積報酬、基準累積報酬、MA20/MA60、RSI(14)、20 日波動與回撤，
+      全部讀自範本輸出的 <code>dashboard_data.js</code>（真實資料與其計算結果）；RSI 70/30 與 0% 線為判讀門檻；
+      BTC/ETH 為外部即時報價（真實即時資料，但不屬於本標的、也不參與任何報酬計算）。本頁無模擬價格、無裝飾用假數字。
+    </div>
+  </footer>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<!-- 價格與報酬的唯一來源：範本輸出的 dashboard_data.js（window.DASH） -->
+<script src="dashboard_data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var D = window.DASH;
+  var $ = function(id){ return document.getElementById(id); };
+
+  if(!D || !Array.isArray(D.bars) || D.bars.length === 0){
+    $("loadError").style.display = "block";
+    $("controls").style.display = "none";
+    return;
+  }
+
+  var meta = D.meta || {};
+  var bars = D.bars;
+  var N = bars.length;
+  var ticker = meta.ticker || "—";
+  var benchmark = meta.benchmark || "基準";
+
+  document.title = "動態駕駛艙｜" + ticker;
+  $("titleTicker").textContent = ticker;
+  $("mainTitle").textContent = ticker + " K 線回放（OHLC + 成交量）";
+  $("legTicker").textContent = ticker + " 累積報酬";
+  $("legBm").textContent = benchmark + " 累積報酬";
+  $("kBmLab").textContent = benchmark + " 累積報酬";
+  $("sourceLine").textContent =
+    "REAL DATA · Student " + (meta.student || "—") +
+    " · Ticker " + ticker +
+    " · Source: " + (meta.source || "—") +
+    " · Period: " + (meta.start || bars[0].t) + " to " + (meta.end || bars[N-1].t) +
+    " · Benchmark " + benchmark +
+    ((meta.peers && meta.peers.length) ? " · Peers " + meta.peers.join(", ") : "");
+
+  /* ---------- 格式化 ---------- */
+  function fmtPrice(x){ return (x==null||!isFinite(x)) ? "—" : Number(x).toLocaleString("zh-TW",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function fmtPct(x, digits){
+    if(x==null||!isFinite(x)) return "—";
+    var d = (digits==null?2:digits);
+    var v = x*100;
+    return (v>0?"+":"") + v.toFixed(d) + "%";
+  }
+  function fmtPctPoint(x){ /* 已是百分比數值（如 stats） */
+    if(x==null||!isFinite(x)) return "—";
+    return (x>0?"+":"") + Number(x).toFixed(2) + "%";
+  }
+  function clsOf(x){ return x>0 ? "pos" : (x<0 ? "neg" : "flat"); }
+  function fmtVol(v){
+    if(v==null||!isFinite(v)) return "—";
+    if(v>=1e8) return (v/1e8).toFixed(2)+" 億股";
+    if(v>=1e4) return (v/1e4).toFixed(1)+" 萬股";
+    return Number(v).toLocaleString("zh-TW")+" 股";
+  }
+
+  /* ---------- 全期間統計表（DASH.stats） ---------- */
+  (function renderStats(){
+    var labels = {
+      "Last close":"最後收盤價（元）",
+      "Total return (%)": ticker+" 全期間累積報酬",
+      "Benchmark return (%)": benchmark+" 全期間累積報酬",
+      "Mean daily return (%)":"平均日報酬",
+      "Up days (%)":"上漲天數比例",
+      "Best day (%)":"最佳單日報酬",
+      "Worst day (%)":"最差單日報酬",
+      "Annual volatility (%)":"年化波動率",
+      "Max drawdown (%)":"最大回撤",
+      "RSI14 (last)":"最後 RSI(14)"
+    };
+    var html = "";
+    Object.keys(D.stats||{}).forEach(function(k){
+      var v = D.stats[k];
+      var label = labels[k] || k.replace(" return (%)"," 全期間累積報酬");
+      var text;
+      if(k==="Last close") text = fmtPrice(v);
+      else if(k==="RSI14 (last)") text = Number(v).toFixed(2);
+      else if(k==="Up days (%)") text = Number(v).toFixed(1)+"%";
+      else if(k==="Mean daily return (%)") text = (v>0?"+":"")+Number(v).toFixed(4)+"%";
+      else text = fmtPctPoint(v);
+      html += "<tr><td>"+label+"</td><td>"+text+"</td></tr>";
+    });
+    $("statsBody").innerHTML = html || "<tr><td>（stats 為空）</td><td>—</td></tr>";
+  })();
+
+  /* ---------- 狀態 ---------- */
+  var idx = Math.min(119, N-1);   // 開頁先停在約半年處，畫面有內容；按「從頭回放」回到第一根
+  var playing = false;
+  var rafId = null, lastTs = null, carry = 0;
+  var hoverIdx = null;
+  var mainGeom = null;            // 主圖幾何，供滑鼠對應
+
+  var scrub = $("scrub");
+  scrub.max = String(N-1);
+  scrub.value = String(idx);
+
+  function visibleRange(){
+    var w = parseInt($("windowSel").value,10);
+    if(!w || w<=0) return {from:0, to:idx};
+    return {from:Math.max(0, idx-w+1), to:idx};
+  }
+
+  /* ---------- Canvas 工具 ---------- */
+  function setupCanvas(cv){
+    var r = cv.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    var w = Math.max(300, r.width), h = Math.max(160, r.height);
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    var ctx = cv.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    return {ctx:ctx, w:w, h:h};
+  }
+  function gridY(ctx, left, right, top, bottom, ticks, fmt){
+    ctx.font = "11px system-ui, sans-serif";
+    ticks.forEach(function(t){
+      var y = t.y;
+      ctx.strokeStyle = "rgba(147,167,201,.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke();
+      ctx.fillStyle = "#93a7c9";
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(fmt(t.v), left-7, y);
+    });
+  }
+  function xDates(ctx, from, to, left, right, y){
+    if(to<=from) return;
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillStyle = "#93a7c9"; ctx.textBaseline = "top";
+    var n = 5;
+    for(var i=0;i<n;i++){
+      var j = Math.round(from + (to-from)*i/(n-1));
+      var x = left + (right-left)*(j-from)/(to-from);
+      ctx.textAlign = i===0 ? "left" : (i===n-1 ? "right" : "center");
+      ctx.fillText(bars[j].t, x, y);
+    }
+  }
+  function lineSeries(ctx, from, to, key, xOf, yOf, color, width){
+    ctx.strokeStyle = color; ctx.lineWidth = width||1.8;
+    ctx.lineJoin = "round"; ctx.beginPath();
+    var started = false;
+    for(var i=from;i<=to;i++){
+      var v = bars[i][key];
+      if(v==null||!isFinite(v)){ started=false; continue; }
+      var x=xOf(i), y=yOf(v);
+      if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  /* ---------- 主圖：K 線 + MA + 量 ---------- */
+  function drawMain(){
+    var cv = $("mainChart"), s = setupCanvas(cv), ctx=s.ctx;
+    var range = visibleRange(), from=range.from, to=range.to;
+    var showVol = $("showVol").checked, showMA = $("showMA").checked;
+    var L=64, R=s.w-14, T=12;
+    var priceBottom = showVol ? s.h-118 : s.h-34;
+    var volTop = priceBottom+16, volBottom = s.h-34;
+
+    var lo=Infinity, hi=-Infinity, vmax=0;
+    for(var i=from;i<=to;i++){
+      var b=bars[i];
+      lo=Math.min(lo,b.l); hi=Math.max(hi,b.h);
+      if(showMA){
+        if(b.ma_s!=null){ lo=Math.min(lo,b.ma_s); hi=Math.max(hi,b.ma_s); }
+        if(b.ma_l!=null){ lo=Math.min(lo,b.ma_l); hi=Math.max(hi,b.ma_l); }
+      }
+      vmax=Math.max(vmax,b.v||0);
+    }
+    if(!isFinite(lo)){ lo=0; hi=1; }
+    var pad=(hi-lo)*0.06 || 1; lo-=pad; hi+=pad;
+
+    var count = Math.max(1,to-from+1);
+    var step = (R-L)/count;
+    var xOf = function(i){ return L + step*(i-from+0.5); };
+    var yOf = function(v){ return T + (hi-v)/(hi-lo)*(priceBottom-T); };
+    mainGeom = {from:from,to:to,L:L,R:R,step:step};
+
+    var ticks=[];
+    for(var k=0;k<=5;k++){ var v=lo+(hi-lo)*k/5; ticks.push({v:v,y:yOf(v)}); }
+    gridY(ctx,L,R,T,priceBottom,ticks,function(v){return v.toFixed(v>=100?0:1);});
+
+    /* 成交量 */
+    if(showVol && vmax>0){
+      ctx.font="11px system-ui,sans-serif"; ctx.fillStyle="#93a7c9";
+      ctx.textAlign="right"; ctx.textBaseline="middle";
+      ctx.fillText(fmtVol(vmax), L-7, volTop+6);
+      for(var j=from;j<=to;j++){
+        var bb=bars[j];
+        var vh=(bb.v/vmax)*(volBottom-volTop);
+        ctx.fillStyle = bb.c>=bb.o ? "rgba(251,113,133,.55)" : "rgba(52,211,153,.55)";
+        ctx.fillRect(xOf(j)-Math.max(1,step*0.32), volBottom-vh, Math.max(1.5,step*0.64), vh);
+      }
+      ctx.strokeStyle="rgba(147,167,201,.25)";
+      ctx.beginPath(); ctx.moveTo(L,volBottom); ctx.lineTo(R,volBottom); ctx.stroke();
+    }
+
+    /* K 線 */
+    var bodyW = Math.max(1.5, Math.min(14, step*0.64));
+    for(var m=from;m<=to;m++){
+      var c=bars[m], x=xOf(m);
+      var up = c.c>=c.o;
+      var col = up ? "#fb7185" : "#34d399";
+      ctx.strokeStyle=col; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(x,yOf(c.h)); ctx.lineTo(x,yOf(c.l)); ctx.stroke();
+      var y1=yOf(Math.max(c.o,c.c)), y2=yOf(Math.min(c.o,c.c));
+      ctx.fillStyle=col;
+      ctx.fillRect(x-bodyW/2, y1, bodyW, Math.max(1.4,y2-y1));
+    }
+
+    if(showMA){
+      lineSeries(ctx,from,to,"ma_s",xOf,yOf,"#38bdf8",1.8);
+      lineSeries(ctx,from,to,"ma_l",xOf,yOf,"#f59e0b",1.8);
+    }
+
+    /* 目前位置標記 */
+    var cx=xOf(idx), cy=yOf(bars[idx].c);
+    ctx.strokeStyle="rgba(167,139,250,.75)"; ctx.setLineDash([5,5]); ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.moveTo(cx,T); ctx.lineTo(cx,showVol?volBottom:priceBottom); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle="#a78bfa";
+    ctx.beginPath(); ctx.arc(cx,cy,4.5,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle="#0d1526"; ctx.lineWidth=1.6; ctx.stroke();
+
+    if(hoverIdx!=null && hoverIdx>=from && hoverIdx<=to && hoverIdx!==idx){
+      var hx=xOf(hoverIdx);
+      ctx.strokeStyle="rgba(234,241,255,.45)"; ctx.setLineDash([3,4]);
+      ctx.beginPath(); ctx.moveTo(hx,T); ctx.lineTo(hx,showVol?volBottom:priceBottom); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    xDates(ctx,from,to,L,R,s.h-26);
+  }
+
+  /* ---------- 累積報酬 ---------- */
+  function drawCum(){
+    var cv=$("cumChart"), s=setupCanvas(cv), ctx=s.ctx;
+    var L=58,R=s.w-14,T=12,B=s.h-34, from=0,to=idx;
+    var lo=0,hi=0;
+    for(var i=from;i<=to;i++){
+      lo=Math.min(lo,bars[i].cum,bars[i].bm_cum);
+      hi=Math.max(hi,bars[i].cum,bars[i].bm_cum);
+    }
+    var pad=(hi-lo)*0.08||0.1; lo-=pad; hi+=pad;
+    var xOf=function(i){ return to===from?L:L+(R-L)*(i-from)/(to-from); };
+    var yOf=function(v){ return T+(hi-v)/(hi-lo)*(B-T); };
+    var ticks=[];
+    for(var k=0;k<=4;k++){ var v=lo+(hi-lo)*k/4; ticks.push({v:v,y:yOf(v)}); }
+    gridY(ctx,L,R,T,B,ticks,function(v){return (v*100).toFixed(0)+"%";});
+    ctx.strokeStyle="rgba(234,241,255,.4)"; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(L,yOf(0)); ctx.lineTo(R,yOf(0)); ctx.stroke(); ctx.setLineDash([]);
+    lineSeries(ctx,from,to,"bm_cum",xOf,yOf,"#f59e0b",1.8);
+    lineSeries(ctx,from,to,"cum",xOf,yOf,"#38bdf8",2.2);
+    [[bars[to].cum,"#38bdf8"],[bars[to].bm_cum,"#f59e0b"]].forEach(function(p){
+      ctx.fillStyle=p[1]; ctx.beginPath(); ctx.arc(xOf(to),yOf(p[0]),4,0,Math.PI*2); ctx.fill();
+    });
+    xDates(ctx,from,to,L,R,s.h-26);
+  }
+
+  /* ---------- RSI ---------- */
+  function drawRsi(){
+    var cv=$("rsiChart"), s=setupCanvas(cv), ctx=s.ctx;
+    var range=visibleRange(), from=range.from, to=range.to;
+    /* RSI 視窗至少看近 250 根，避免初期空白太多；但不超過目前位置 */
+    if(to-from<249) from=Math.max(0,to-249);
+    var L=44,R=s.w-14,T=12,B=s.h-34;
+    var xOf=function(i){ return to===from?L:L+(R-L)*(i-from)/(to-from); };
+    var yOf=function(v){ return T+(100-v)/100*(B-T); };
+    gridY(ctx,L,R,T,B,[0,30,50,70,100].map(function(v){return{v:v,y:yOf(v)};}),
+      function(v){return String(v);});
+    ctx.fillStyle="rgba(251,113,133,.08)"; ctx.fillRect(L,yOf(100),R-L,yOf(70)-yOf(100));
+    ctx.fillStyle="rgba(52,211,153,.08)"; ctx.fillRect(L,yOf(30),R-L,yOf(0)-yOf(30));
+    [[70,"#fb7185"],[30,"#34d399"]].forEach(function(p){
+      ctx.strokeStyle=p[1]; ctx.setLineDash([5,5]); ctx.lineWidth=1.1;
+      ctx.beginPath(); ctx.moveTo(L,yOf(p[0])); ctx.lineTo(R,yOf(p[0])); ctx.stroke(); ctx.setLineDash([]);
+    });
+    lineSeries(ctx,from,to,"rsi",xOf,yOf,"#a78bfa",2);
+    if(bars[to].rsi!=null){
+      ctx.fillStyle="#a78bfa"; ctx.beginPath(); ctx.arc(xOf(to),yOf(bars[to].rsi),4,0,Math.PI*2); ctx.fill();
+    }
+    xDates(ctx,from,to,L,R,s.h-26);
+  }
+
+  /* ---------- 風險：回撤 + 波動 ---------- */
+  function drawRisk(){
+    var cv=$("riskChart"), s=setupCanvas(cv), ctx=s.ctx;
+    var from=0,to=idx;
+    var L=58,R=s.w-52,T=12,B=s.h-34;
+    var ddLo=0, volHi=0;
+    for(var i=from;i<=to;i++){
+      ddLo=Math.min(ddLo,bars[i].drawdown||0);
+      if(bars[i].vol20!=null) volHi=Math.max(volHi,bars[i].vol20);
+    }
+    ddLo = Math.min(ddLo*1.08, -0.05);
+    volHi = Math.max(volHi*1.12, 0.2);
+    var xOf=function(i){ return to===from?L:L+(R-L)*(i-from)/(to-from); };
+    var yDd=function(v){ return T+(0-v)/(0-ddLo)*(B-T); };
+    var yVol=function(v){ return T+(volHi-v)/volHi*(B-T); };
+    var ticks=[];
+    for(var k=0;k<=4;k++){ var v=ddLo*k/4; ticks.push({v:v,y:yDd(v)}); }
+    gridY(ctx,L,R,T,B,ticks,function(v){return (v*100).toFixed(0)+"%";});
+    /* 右軸：波動 */
+    ctx.font="11px system-ui,sans-serif"; ctx.fillStyle="#fbbf24";
+    ctx.textAlign="left"; ctx.textBaseline="middle";
+    for(var q=0;q<=4;q++){
+      var vv=volHi*q/4;
+      ctx.fillText((vv*100).toFixed(0)+"%", R+7, yVol(vv));
+    }
+    /* 回撤面積 */
+    ctx.beginPath();
+    ctx.moveTo(xOf(from), yDd(0));
+    for(var j=from;j<=to;j++) ctx.lineTo(xOf(j), yDd(bars[j].drawdown||0));
+    ctx.lineTo(xOf(to), yDd(0)); ctx.closePath();
+    ctx.fillStyle="rgba(251,113,133,.28)"; ctx.fill();
+    lineSeries(ctx,from,to,"drawdown",xOf,yDd,"#fb7185",1.6);
+    lineSeries(ctx,from,to,"vol20",xOf,yVol,"#fbbf24",1.9);
+    xDates(ctx,from,to,L,R,s.h-26);
+  }
+
+  /* ---------- KPI 與判讀 ---------- */
+  function runningStats(){
+    var up=0,best=-Infinity,worst=Infinity,maxDd=0,sum=0,sumSq=0,n=0;
+    for(var i=0;i<=idx;i++){
+      var r=bars[i].ret;
+      if(r>0) up++;
+      best=Math.max(best,r); worst=Math.min(worst,r);
+      maxDd=Math.min(maxDd,bars[i].drawdown||0);
+      sum+=r; sumSq+=r*r; n++;
+    }
+    var mean=n?sum/n:0;
+    var variance=n>1?(sumSq-n*mean*mean)/(n-1):0;
+    return {
+      upPct:n?up/n:0, best:best, worst:worst, maxDd:maxDd,
+      mean:mean, annVol:Math.sqrt(Math.max(0,variance))*Math.sqrt(252)
+    };
+  }
+
+  function render(){
+    var b=bars[idx], rs=runningStats();
+    scrub.value=String(idx);
+    $("progressText").innerHTML="<b>"+b.t+"</b> · 第 "+(idx+1)+" / "+N+" 根";
+    $("kDate").textContent=b.t;
+    $("kBarNo").textContent="第 "+(idx+1)+" / "+N+" 根 K 線";
+    $("kClose").textContent=fmtPrice(b.c);
+    $("kClose").className="val "+clsOf(b.ret);
+    $("kOHL").textContent="開 "+fmtPrice(b.o)+" · 高 "+fmtPrice(b.h)+" · 低 "+fmtPrice(b.l);
+    $("kRet").textContent=fmtPct(b.ret);
+    $("kRet").className="val "+clsOf(b.ret);
+    $("kCum").textContent=fmtPct(b.cum);
+    $("kCum").className="val "+clsOf(b.cum);
+    $("kCumSub").textContent="自 "+bars[0].t+" 起算";
+    $("kBm").textContent=fmtPct(b.bm_cum);
+    $("kBm").className="val "+clsOf(b.bm_cum);
+    var excess=b.cum-b.bm_cum;
+    $("kExcess").textContent="超額 "+(excess>0?"+":"")+(excess*100).toFixed(2)+" 個百分點";
+    $("kRsi").textContent=(b.rsi==null?"—":b.rsi.toFixed(2));
+    $("kRsiSub").textContent=b.rsi==null?"資料不足（需 14 日）":
+      (b.rsi>=70?"≥70：動能偏熱":(b.rsi<=30?"≤30：動能偏冷":"30–70：中性區間"));
+    $("kDd").textContent=fmtPct(b.drawdown);
+    $("kDd").className="val "+clsOf(b.drawdown);
+    $("kMaxDd").textContent="至今最大回撤 "+fmtPct(rs.maxDd);
+    $("kVol").textContent=fmtVol(b.v);
+    $("kVolSub").textContent="至今上漲天數 "+(rs.upPct*100).toFixed(1)+"%";
+
+    /* 自動判讀 */
+    var items=[];
+    items.push("回放到 <b>"+b.t+"</b>，收盤 <b>"+fmtPrice(b.c)+" 元</b>，當日報酬 <b>"+fmtPct(b.ret)+
+      "</b>；自 "+bars[0].t+" 起累積報酬 <b>"+fmtPct(b.cum)+"</b>，"+benchmark+" 同期 <b>"+fmtPct(b.bm_cum)+
+      "</b>，超額 <b>"+(excess>0?"+":"")+(excess*100).toFixed(2)+" 個百分點</b>。");
+    if(b.ma_s!=null && b.ma_l!=null){
+      var relS=(b.c/b.ma_s-1), relL=(b.c/b.ma_l-1);
+      items.push("趨勢：收盤價"+(relS>=0?"高於":"低於")+" MA20（"+fmtPrice(b.ma_s)+"）"+fmtPct(relS)+
+        "、"+(relL>=0?"高於":"低於")+" MA60（"+fmtPrice(b.ma_l)+"）"+fmtPct(relL)+"；MA20 "+
+        (b.ma_s>=b.ma_l?"在 MA60 之上，中期趨勢偏多。":"在 MA60 之下，中期趨勢偏弱。"));
+    } else {
+      items.push("趨勢：目前根數還不足以算出 MA20/MA60（欄位為 null），先看價格本身與累積報酬。");
+    }
+    if(b.rsi!=null){
+      items.push("動能：RSI(14) = <b>"+b.rsi.toFixed(2)+"</b>，"+
+        (b.rsi>=70?"已進入 70 以上偏熱區，追高風險上升。":
+         b.rsi<=30?"已進入 30 以下偏冷區，留意超賣反彈或續弱。":"落在 30–70 中性區間，動能未過熱也未超賣。"));
+    }
+    items.push("風險：目前距歷史高點回撤 <b>"+fmtPct(b.drawdown)+"</b>，至今最大回撤 <b>"+fmtPct(rs.maxDd)+
+      "</b>；至今最佳單日 "+fmtPct(rs.best)+"、最差單日 "+fmtPct(rs.worst)+
+      "，由日報酬推算的年化波動約 <b>"+(rs.annVol*100).toFixed(2)+"%</b>。");
+    $("readout").innerHTML=items.map(function(t){return "<li>"+t+"</li>";}).join("");
+
+    $("playBtn").textContent=playing?"⏸ 暫停":"▶ 播放回放";
+    $("stepBackBtn").disabled=idx<=0;
+    $("stepFwdBtn").disabled=idx>=N-1;
+
+    drawMain(); drawCum(); drawRsi(); drawRisk();
+  }
+
+  /* ---------- 播放控制 ---------- */
+  function stopPlay(){ playing=false; lastTs=null; carry=0;
+    if(rafId!=null) cancelAnimationFrame(rafId); rafId=null; }
+  function tick(ts){
+    if(!playing) return;
+    if(lastTs==null) lastTs=ts;
+    var dt=(ts-lastTs)/1000; lastTs=ts;
+    var speed=parseFloat($("speedSel").value)||5;
+    carry+=dt*speed;
+    var steps=Math.floor(carry);
+    if(steps>0){
+      carry-=steps;
+      idx=Math.min(N-1, idx+steps);
+      if(idx>=N-1){ stopPlay(); }
+      render();
+    }
+    if(playing) rafId=requestAnimationFrame(tick);
+  }
+  function startPlay(){
+    if(idx>=N-1) idx=0;
+    playing=true; lastTs=null; carry=0;
+    render();
+    rafId=requestAnimationFrame(tick);
+  }
+  $("playBtn").addEventListener("click",function(){ playing?(stopPlay(),render()):startPlay(); });
+  $("restartBtn").addEventListener("click",function(){ stopPlay(); idx=0; startPlay(); });
+  $("stepBackBtn").addEventListener("click",function(){ stopPlay(); idx=Math.max(0,idx-1); render(); });
+  $("stepFwdBtn").addEventListener("click",function(){ stopPlay(); idx=Math.min(N-1,idx+1); render(); });
+  $("endBtn").addEventListener("click",function(){ stopPlay(); idx=N-1; render(); });
+  scrub.addEventListener("input",function(){ stopPlay(); idx=parseInt(scrub.value,10)||0; render(); });
+  $("windowSel").addEventListener("change",render);
+  $("showMA").addEventListener("change",render);
+  $("showVol").addEventListener("change",render);
+  document.addEventListener("keydown",function(e){
+    if(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if(e.code==="Space"){ e.preventDefault(); playing?(stopPlay(),render()):startPlay(); }
+    else if(e.key==="ArrowLeft"){ stopPlay(); idx=Math.max(0,idx-1); render(); }
+    else if(e.key==="ArrowRight"){ stopPlay(); idx=Math.min(N-1,idx+1); render(); }
+  });
+
+  /* ---------- 主圖滑鼠 ---------- */
+  var mainCv=$("mainChart"), tip=$("tooltip");
+  function barAtEvent(e){
+    if(!mainGeom) return null;
+    var r=mainCv.getBoundingClientRect();
+    var x=e.clientX-r.left;
+    var i=mainGeom.from+Math.floor((x-mainGeom.L)/mainGeom.step);
+    if(i<mainGeom.from||i>mainGeom.to) return null;
+    return i;
+  }
+  mainCv.addEventListener("mousemove",function(e){
+    var i=barAtEvent(e);
+    hoverIdx=i;
+    if(i==null){ tip.style.display="none"; drawMain(); return; }
+    var b=bars[i];
+    tip.innerHTML="<b>"+b.t+"</b>（第 "+(i+1)+" 根）<br>"+
+      "開 "+fmtPrice(b.o)+" · 高 "+fmtPrice(b.h)+"<br>"+
+      "低 "+fmtPrice(b.l)+" · 收 "+fmtPrice(b.c)+"<br>"+
+      "日報酬 "+fmtPct(b.ret)+" · 累積 "+fmtPct(b.cum)+"<br>"+
+      "量 "+fmtVol(b.v)+(b.rsi!=null?" · RSI "+b.rsi.toFixed(1):"");
+    tip.style.display="block";
+    var tx=Math.min(window.innerWidth-230, e.clientX+16);
+    var ty=Math.min(window.innerHeight-150, e.clientY+16);
+    tip.style.left=tx+"px"; tip.style.top=ty+"px";
+    drawMain();
+  });
+  mainCv.addEventListener("mouseleave",function(){ hoverIdx=null; tip.style.display="none"; drawMain(); });
+  mainCv.addEventListener("click",function(e){
+    var i=barAtEvent(e);
+    if(i!=null){ stopPlay(); idx=i; render(); }
+  });
+
+  var resizeTimer=null;
+  window.addEventListener("resize",function(){
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(render,120);
+  });
+
+  render();
+
+  /* ---------- 即時幣價（外部即時資料，不參與歷史計算） ---------- */
+  function setCoin(prefix, price, chgPct, source, updatedAt){
+    $(prefix+"Price").textContent="$"+Number(price).toLocaleString("en-US",
+      {minimumFractionDigits:2,maximumFractionDigits:2});
+    var chgEl=$(prefix+"Chg");
+    chgEl.textContent="24h "+(chgPct>0?"+":"")+Number(chgPct).toFixed(2)+"%";
+    chgEl.className="chg "+clsOf(chgPct);
+    $(prefix+"Src").textContent=source+" · "+updatedAt;
+  }
+  function coinFail(){
+    ["btc","eth"].forEach(function(p){
+      if($(p+"Price").textContent.indexOf("$")!==0){
+        $(p+"Price").textContent="暫時連不上";
+        $(p+"Chg").textContent="不影響歷史回放";
+        $(p+"Src").textContent="外部即時資料連線失敗";
+      }
+    });
+  }
+  function fetchJson(url){
+    var ctrl=("AbortController" in window)?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},7000):null;
+    return fetch(url, ctrl?{signal:ctrl.signal}:undefined)
+      .then(function(r){ if(timer)clearTimeout(timer); if(!r.ok)throw new Error(r.status); return r.json(); });
+  }
+  function updateCrypto(){
+    var now=new Date().toLocaleTimeString("zh-TW",{hour12:false});
+    fetchJson("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true")
+      .then(function(d){
+        setCoin("btc", d.bitcoin.usd, d.bitcoin.usd_24h_change, "CoinGecko 即時", now);
+        setCoin("eth", d.ethereum.usd, d.ethereum.usd_24h_change, "CoinGecko 即時", now);
+      })
+      .catch(function(){
+        return fetchJson("https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD")
+          .then(function(d){
+            var b=d.result.XXBTZUSD, e=d.result.XETHZUSD;
+            var bp=parseFloat(b.c[0]), ep=parseFloat(e.c[0]);
+            setCoin("btc", bp, (bp/parseFloat(b.o)-1)*100, "Kraken 即時", now);
+            setCoin("eth", ep, (ep/parseFloat(e.o)-1)*100, "Kraken 即時", now);
+          });
+      })
+      .catch(coinFail);
+  }
+  updateCrypto();
+  setInterval(updateCrypto, 30000);
+})();
+</script>
+</body>
+</html>
